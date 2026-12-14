@@ -1,7 +1,7 @@
 {
   "name": "dsh-pf-stream",
   "version": "0.5.0",
-  "description": "DeepSeek Harness video understanding plugin: adaptive dual-scale streaming sampling plus deterministic inspection, with subtitles or transcribed speech and a self-service setup panel.",
+  "description": "Local video understanding for agents: extracts keyframes adaptively based on motion and pauses, inspects any timestamp at full resolution, and aligns visuals with dialogue from embedded subtitles or configured ASR. Requires ffmpeg and ffprobe.",
   "type": "module",
   "repository": {
     "type": "git",

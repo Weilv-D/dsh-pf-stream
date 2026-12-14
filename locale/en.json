@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Video understanding",
-    "description": "The plugin samples keyframes adaptively as the picture changes, then combines them with embedded subtitles or transcript text, so the agent can read visuals and dialogue together.\n\nTranscription works in two ways: a local model runs offline, or a cloud API key calls a hosted service. The local model can be downloaded on the plugin page."
+    "description": "Local video understanding for agents: extracts keyframes adaptively based on motion and pauses, inspects any timestamp at full resolution, and aligns visuals with dialogue from embedded subtitles or configured ASR. Requires ffmpeg and ffprobe."
   }
 }
