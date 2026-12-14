@@ -129,9 +129,26 @@ check(
   enginesDsh === undefined ? '未声明（市场将显示「未声明宿主要求」）' : `实际：${JSON.stringify(enginesDsh)}`,
 );
 check(
-  'engines.dsh 为收窄的 0.2.x 范围（^0.2.1-rc.5；0.3 未验证不虚报）',
-  enginesDsh === '^0.2.1-rc.5',
+  'engines.dsh 覆盖已实证的 0.2.2-rc.1 与 0.3.0-rc.1（>=0.2.1-rc.5 <0.4.0-0）',
+  enginesDsh === '>=0.2.1-rc.5 <0.4.0-0',
   `实际：${JSON.stringify(enginesDsh)}`,
+);
+
+// 3c. 浏览器半区的包依赖边（dsh.client.inject 是包名，不是 cordis 服务名）
+const clientInject = pkg.dsh?.client?.inject;
+check(
+  'dsh.client.inject 每项为客户端包名（@deepseek-ai/dsh-*）',
+  Array.isArray(clientInject) &&
+    clientInject.length > 0 &&
+    clientInject.every((name) => typeof name === 'string' && name.startsWith('@deepseek-ai/dsh-')),
+  `实际：${JSON.stringify(clientInject)}`,
+);
+check(
+  'dsh.client.inject 声明 locale 与 slots 两个依赖包',
+  Array.isArray(clientInject) &&
+    clientInject.includes('@deepseek-ai/dsh-client-locale') &&
+    clientInject.includes('@deepseek-ai/dsh-client-ui-slots'),
+  `实际：${JSON.stringify(clientInject)}`,
 );
 
 // ---------------------------------------------------------------------------

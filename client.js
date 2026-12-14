@@ -1251,12 +1251,18 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
         const locale = typeof ctx.get === 'function' ? ctx.get('locale') : undefined;
         try {
           if (locale && typeof locale.register === 'function') {
-            locale.register(NS, { zh: ZH, en: EN });
+            // 注册随 fiber 生命周期回收：0.3 的 Loader 在配置变更时会重建插件
+            // fiber，不登记 disposer 会让同一 (namespace, locale) 的二次注册
+            // 抛重复错误，面板只能靠旧词典继续渲染。
+            const disposeLocale = locale.register(NS, { zh: ZH, en: EN });
+            if (typeof ctx.effect === 'function' && typeof disposeLocale === 'function') {
+              ctx.effect(function () { return disposeLocale; });
+            }
           }
         } catch {
           // 没有 locale 服务时用自带词典
