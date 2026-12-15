@@ -13,6 +13,8 @@ One primary tool `dsh-pf-stream`, routed by `intent.action`:
 | `uniform` | Deterministic | Fixed-step or target-count uniform slicing |
 | `probe` | Deterministic | Metadata only (display size, rotation, last frame PTS, stream summary); zero vision tokens |
 
+When a stream returns a `Fallback sample`, the image comes from near the middle of the final analysis window. Use `timestamps` to inspect the moments before and after an action. Each video in a session qualifies independently.
+
 ## intent fields
 
 | Field | Type | Description |

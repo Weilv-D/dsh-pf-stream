@@ -153,6 +153,12 @@ Sampling is event-driven rather than fixed-rate. During motion, low-resolution p
 
 Density adapts to picture activity: rapid change lowers the sampling rate to suppress redundant frames, while slow change extends the wait until a settle is detected; long static intervals maintain a temporal reference through heartbeats without retransmitting images.
 
+### What can two frames tell you?
+
+Two frames at 60 fps are about 17 ms apart. Motion analysis runs at up to 30 fps, so it may skip the second frame. If a video reaches the end without producing an event packet, the plugin returns a single image marked `Fallback sample` when the budget allows. This image shows what was visible at one instant. To check what changed, request `action: "timestamps"` with `timestamps_ms: [0, 17]`.
+
+Each video in a conversation qualifies for this fallback independently.
+
 ### Canvas packing and metering
 
 Each frame is partitioned on a 42 px superpixel grid; P or F units are selected as needed and assembled into a canvas. A call may carry multiple packets, and each packet contains only the units new relative to the previous one; historical packets collapse into content-hash references, keeping context bounded in long sessions. Metering follows canvas grid cells (`r × (c + 1) + 2`).

@@ -79,6 +79,8 @@ export interface StreamRunOptions {
    */
   wallClockBudgetMs?: number | undefined;
   appliedIntentId: string;
+  /** 当前视频已有历史包。packetIdStart 在整个会话内递增，不能用于判断。 */
+  hasVideoPackets?: boolean;
   packetIdStart: number;
   globalIdStart: number;
   heartbeatSeqStart: number;
@@ -206,11 +208,12 @@ export async function runStreamPass(
   let framesDecoded = 0;
   let framesStepped = 0;
   let ptsRealign = 0;
-  // 短片可能在触发运动组包或停稳锁定前结束。仅为首次直达片尾的
-  // 窗口保留一张中间帧，走同一组包、预算和附件路径。
-  const fallback: { frame?: CapturedUnit } = {};
+  // 仅在当前视频尚未出图且窗口抵达片尾时，保留一张候选图。
+  let cover: CapturedUnit | undefined;
   // 单帧仍沿用 timestamps_ms=[0] 的专用提示，避免重放。
-  const needCover = probe.lastPtsMs > 0 && counters.packetSeq === 0 && w1 >= probe.lastPtsMs - 0.5;
+  const reachesEnd = w1 >= probe.lastPtsMs - 0.5;
+  const needCover = reachesEnd && probe.lastPtsMs > 0 && !options.hasVideoPackets &&
+    cursor.lastEmittedPacketPtsMs === null;
   let stopReason: StreamTelemetry['stopReason'] = 'end_of_window';
   let lastPtsOfWindow: number | null = null;
   /** budget_* 停止帧的消费标记源（该帧已步进、效果已部分应用）。 */
@@ -232,8 +235,8 @@ export async function runStreamPass(
   const emit = (trigger: TriggerPath, withF = true): void => {
     const t0 = performance.now();
     let fUnit: (CapturedUnit & { eventType: UnitInput['eventType'] }) | null = null;
-    if (trigger === 'DETERMINISTIC' && fallback.frame) {
-      fUnit = { ...fallback.frame, eventType: 'DETERMINISTIC' };
+    if (trigger === 'DETERMINISTIC' && cover) {
+      fUnit = { ...cover, eventType: 'DETERMINISTIC' };
     } else if (trigger === 'SETTLE' && rt.pendingF) fUnit = rt.pendingF;
     else if (trigger === 'PEAK_FULL' && withF && rt.motionArena) {
       fUnit = {
@@ -325,7 +328,12 @@ export async function runStreamPass(
         triggerPath: trigger,
       });
       packets.push(artifact);
-      hintLines.push(timelineHintLine(artifact.packet, sessionIntent.roiHint ?? null));
+      // 首个正常包产生后，候选图不再需要占用内存。
+      cover = undefined;
+      const hint = timelineHintLine(artifact.packet, sessionIntent.roiHint ?? null);
+      hintLines.push(trigger === 'DETERMINISTIC'
+        ? hint + ' [Fallback sample: no event packet. Use timestamps to verify motion.]'
+        : hint);
       if (fUnit) {
         rt.lastFEmittedPtsMs = fUnit.ptsMs;
         rt.sumDtSinceF = 0;
@@ -391,18 +399,21 @@ export async function runStreamPass(
         if (Date.now() - decodeStart >= (options.wallClockBudgetMs ?? DEFAULT_WALL_CLOCK_MS)) {
           throw new StopIteration('wall_clock');
         }
-        // 等效 30fps 步长门（契约 5）：ΔPTS ≥ 33.3ms 才进入感知
-        if (rt.lastStepPtsMs !== null && ptsMs - rt.lastStepPtsMs < STEP_MS) return;
+        // 封面依据解码时间选取。两帧的 60fps 片段只有首帧会进入感知。
+        if (needCover && !cover && packets.length === 0 && ptsMs >= (w0 + w1) / 2) {
+          cover = capture(frame, ptsMs, 'F', 0, []);
+        }
+        // 感知步长只限制分析频率。已解码的末帧仍要推进游标，否则续读会重解尾帧。
+        if (rt.lastStepPtsMs !== null && ptsMs - rt.lastStepPtsMs < STEP_MS) {
+          if (ptsMs >= probe.lastPtsMs - 0.5) lastPtsOfWindow = ptsMs;
+          return;
+        }
         framesStepped++;
         // budget_* 停止帧的消费标记源（catch 中标记 lastPtsOfWindow 用）。
         lastArrivedStepPtsMs = ptsMs;
         const t0 = performance.now();
         const gray = toGray64x36(frame.width, frame.height, frame.data);
         const signal = perceiveFrame(perception, ptsMs, gray, weights, ctrl.live.HHighEff);
-        if (needCover && !fallback.frame && packets.length === 0 &&
-            ptsMs >= (w0 + w1) / 2) {
-          fallback.frame = capture(frame, ptsMs, 'F', 0, []);
-        }
         const verdict = classifySceneChange(signal.switchCandidateBlocks, signal.histL1);
 
         const step = rt.machine.step(
@@ -616,7 +627,7 @@ export async function runStreamPass(
       },
     );
     ptsRealign = result.realigned;
-    if (fallback.frame && packets.length === 0) {
+    if (cover && packets.length === 0) {
       emit('DETERMINISTIC');
     }
   } catch (error) {
@@ -638,7 +649,7 @@ export async function runStreamPass(
   // 窗口末端已钳制到流末帧（lastPtsMs）且无预算提前停止 → 流已耗尽。
   // 与耗尽门同口径的 0.5ms 容差：浮点 w1 vs 整数 lastPtsMs 差 <0.5ms 时
   // 不严格比较会让「跑完整窗」伪装成 end_of_window（下一轮白跑）。
-  if (stopReason === 'end_of_window' && w1 >= probe.lastPtsMs - 0.5) {
+  if (stopReason === 'end_of_window' && reachesEnd) {
     stopReason = 'end_of_stream';
   }
 

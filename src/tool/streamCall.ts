@@ -241,6 +241,7 @@ async function runStreamCallLocked(
     maxTokensBudget: intent.max_tokens_budget ?? options.maxTokensBudgetPerCall,
     wallClockBudgetMs: options.maxWallClockMsPerCall,
     appliedIntentId: merged.intentId,
+    hasVideoPackets: slot.history.packets.length > 0,
     packetIdStart: session.packetSeq + 1,
     globalIdStart: session.globalUnitSeq + 1,
     heartbeatSeqStart: session.heartbeatSeq + 1,
