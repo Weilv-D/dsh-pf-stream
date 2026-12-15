@@ -242,8 +242,6 @@ window.__ModuleLoader__.load({
     }
 
     function makeTranslator(locale) {
-      const lang = detectLang();
-      const own = lang === 'zh' ? ZH : EN;
       let bound;
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(NS);
@@ -254,11 +252,19 @@ window.__ModuleLoader__.load({
         if (typeof bound === 'function') {
           try {
             const value = bound(key);
-            if (typeof value === 'string' && value !== '') return value;
+            if (typeof value === 'string' && value !== '' && value !== key && value !== NS + '.' + key) return value;
           } catch {
             // 回退到自带词典
           }
         }
+        // 宿主可在不重建插件的情况下切换语言。仅在词典未命中时读快照。
+        let active;
+        try {
+          active = locale?.getSnapshot?.()?.active || locale?.getLocale?.()?.active;
+        } catch {
+          // 服务重载期间回退至浏览器语言。
+        }
+        const own = String(active || detectLang()).toLowerCase().startsWith('zh') ? ZH : EN;
         return own[key] || key;
       };
     }

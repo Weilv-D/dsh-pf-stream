@@ -206,6 +206,11 @@ export async function runStreamPass(
   let framesDecoded = 0;
   let framesStepped = 0;
   let ptsRealign = 0;
+  // 短片可能在触发运动组包或停稳锁定前结束。仅为首次直达片尾的
+  // 窗口保留一张中间帧，走同一组包、预算和附件路径。
+  const fallback: { frame?: CapturedUnit } = {};
+  // 单帧仍沿用 timestamps_ms=[0] 的专用提示，避免重放。
+  const needCover = probe.lastPtsMs > 0 && counters.packetSeq === 0 && w1 >= probe.lastPtsMs - 0.5;
   let stopReason: StreamTelemetry['stopReason'] = 'end_of_window';
   let lastPtsOfWindow: number | null = null;
   /** budget_* 停止帧的消费标记源（该帧已步进、效果已部分应用）。 */
@@ -227,7 +232,9 @@ export async function runStreamPass(
   const emit = (trigger: TriggerPath, withF = true): void => {
     const t0 = performance.now();
     let fUnit: (CapturedUnit & { eventType: UnitInput['eventType'] }) | null = null;
-    if (trigger === 'SETTLE' && rt.pendingF) fUnit = rt.pendingF;
+    if (trigger === 'DETERMINISTIC' && fallback.frame) {
+      fUnit = { ...fallback.frame, eventType: 'DETERMINISTIC' };
+    } else if (trigger === 'SETTLE' && rt.pendingF) fUnit = rt.pendingF;
     else if (trigger === 'PEAK_FULL' && withF && rt.motionArena) {
       fUnit = {
         ptsMs: rt.motionArena.ptsMs,
@@ -251,7 +258,7 @@ export async function runStreamPass(
     }
 
     const pCount =
-      trigger === 'SWITCH_STATIC'
+      trigger === 'SWITCH_STATIC' || trigger === 'DETERMINISTIC'
         ? 0
         : fUnit
           ? Math.min(rt.pendingP.length, 4)
@@ -392,6 +399,10 @@ export async function runStreamPass(
         const t0 = performance.now();
         const gray = toGray64x36(frame.width, frame.height, frame.data);
         const signal = perceiveFrame(perception, ptsMs, gray, weights, ctrl.live.HHighEff);
+        if (needCover && !fallback.frame && packets.length === 0 &&
+            ptsMs >= (w0 + w1) / 2) {
+          fallback.frame = capture(frame, ptsMs, 'F', 0, []);
+        }
         const verdict = classifySceneChange(signal.switchCandidateBlocks, signal.histL1);
 
         const step = rt.machine.step(
@@ -605,6 +616,9 @@ export async function runStreamPass(
       },
     );
     ptsRealign = result.realigned;
+    if (fallback.frame && packets.length === 0) {
+      emit('DETERMINISTIC');
+    }
   } catch (error) {
     if (error instanceof StopIteration) {
       stopReason = error.reason;

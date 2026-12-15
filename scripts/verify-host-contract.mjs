@@ -129,8 +129,8 @@ check(
   enginesDsh === undefined ? '未声明（市场将显示「未声明宿主要求」）' : `实际：${JSON.stringify(enginesDsh)}`,
 );
 check(
-  'engines.dsh 覆盖已实证的 0.2.2-rc.1 与 0.3.0-rc.1（>=0.2.1-rc.5 <0.4.0-0）',
-  enginesDsh === '>=0.2.1-rc.5 <0.4.0-0',
+  'engines.dsh 显式支持 0.2.2 和 0.3.0 RC',
+  enginesDsh === '>=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0',
   `实际：${JSON.stringify(enginesDsh)}`,
 );
 
